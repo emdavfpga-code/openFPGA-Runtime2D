@@ -1,0 +1,3 @@
+[submodule "pocket/sdk"]
+	path = pocket/sdk
+	url = https://github.com/openfpgaOS/openfpgaSDK

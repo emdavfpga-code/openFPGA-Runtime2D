@@ -1,0 +1,20 @@
+{
+  "about": "Gato Roboto. 'lazy': each room is a long text inside map0..map6; the companion file keeps the rooms packed and the maps small.",
+  "games": ["GatoRoboto_patch_1_1"],
+  "title": "Gato Roboto",
+  "short": "gatoroboto",
+  "lazy": {
+    "files": ["map0", "map1", "map2", "map3", "map4", "map5", "map6"],
+    "longer-than": 24,
+    "keep": ["upopen", "downopen", "leftopen", "rightopen", "doors", "quest"]
+  },
+  "files": { "save0.ini": "{}", "save1.ini": "{}", "save2.ini": "{}" },
+  "settings": {
+    "lazy-short": "gml_Script_process_mapmanager_generate_minimap,gml_Script_init_savefile,gml_Script_init_savefile_ini,gml_Script_init_savefile1",
+    "file-volume": "gml_Script_process_set_audio_relative_gain",
+    "crop": 400,
+    "place": "current_room",
+    "skip-after": 900,
+    "press-start": "r_cutscene,439"
+  }
+}

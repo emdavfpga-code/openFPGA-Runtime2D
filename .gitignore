@@ -1,0 +1,21 @@
+# game files, saves and anything made from them stay on this PC
+/games/
+*.win
+*.dat
+*.sav
+*.unx
+*.ogg
+# made by the build
+/build/
+__pycache__/
+*.pyc
+*.o
+*.d
+# finished packages, except the newest ZIP
+/packages/*
+!/packages/runtime-0.4.13-os20/
+/packages/runtime-0.4.13-os20/*
+!/packages/runtime-0.4.13-os20/*.zip
+# older copies of the source
+/before-*/
+/src-before-d8/
