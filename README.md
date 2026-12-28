@@ -29,6 +29,16 @@ Games in the first one become menu entries, each with its own save. "Your Game" 
 
 Buttons act as a gamepad and as keys: D-pad = arrows, A = Z, B = X, X = C, Y = Space, L = A, R = S, Select = Shift, Start = Enter. Select + L shows the speed.
 
+## Releases
+
+Packages follow the rules of the [openFPGA Library](https://github.com/openfpga-library/analogue-pocket), as collected in [openfpga-library-skill](https://github.com/mattpannella/openfpga-library-skill).
+
+1. Raise `VERSION` and `DATE` in `pocket/package.py` and `VERSION_TEXT` in `pocket/gmrt/main.c`.
+2. Try it: run the workflow "Pocket package" by hand. It builds the core and checks the ZIP without releasing anything.
+3. Push a tag with the same version, such as `v0.4.14`. The workflow then makes a GitHub release with one ZIP, `EmDav.Runtime2D20_VERSION_DATE.zip`. Never replace a released ZIP: make a new version.
+
+`sh tools/library/check.sh FILE.zip` does the library check on a PC. The platform is `runtime2d20`, category Computer. `pocket/art/make_art.py` draws the icon and the platform picture. MRA files are for arcade ROMs, so this core has none. Claude helped to write this core, which `updaters.json` says as well.
+
 ## Add a game
 
 The core is the same for every game; a game is only data. In Windows, drag the game's folder (or its ZIP) onto `Add-Game.cmd`, or in WSL:

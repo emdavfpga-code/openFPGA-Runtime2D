@@ -1,0 +1,57 @@
+# Builds the core and checks the ZIP. A tag such as v0.4.14 also makes a GitHub release with it.
+# "Run workflow" only builds and checks: the ZIP is then under Artifacts, and nothing is released.
+name: Pocket package
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: ubuntu:26.04   # the compiler version the core is tested with
+    steps:
+      - name: Install the tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates gcc libc6-dev gcc-riscv64-unknown-elf qemu-user python3 nodejs npm
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: The tag must match the version
+        if: github.ref_type == 'tag'
+        run: |
+          v=$(python3 pocket/package.py --print-version)
+          test "$GITHUB_REF_NAME" = "v$v" || { echo "tag $GITHUB_REF_NAME, but pocket/package.py says $v"; exit 1; }
+          grep -q "VERSION_TEXT \"$v\"" pocket/gmrt/main.c || { echo "pocket/gmrt/main.c has another version"; exit 1; }
+      - name: Build
+        run: sh pocket/build.sh
+      - name: Package
+        run: |
+          python3 pocket/package.py build/pocket/gmrt.elf out --variant os20 --app runtime
+          sha256sum out/*.zip build/pocket/gmrt.elf out/dist/Cores/*/os20.rbf_r
+      - name: Check against the openFPGA Library
+        run: sh tools/library/check.sh out/*.zip
+      - name: Check against Analogue's rules
+        run: npx --yes openfpga-validator@latest check out/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: out/*.zip
+          if-no-files-found: error
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+      - run: gh release create "$GITHUB_REF_NAME" *.zip --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

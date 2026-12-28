@@ -8,7 +8,7 @@ A game can bring up to two more files (separate sounds): --game "Title=data.win,
 It also gets an entry called "Your Game", which looks for data.win.
 
 Creates OUTPUT_FOLDER/dist (Cores, Platforms, Assets, INSTALL.txt) and
-OUTPUT_FOLDER/<author>.<core>_<version>.zip with the same contents. The output
+OUTPUT_FOLDER/<author>.<core>_<version>_<date>.zip with the same contents. The output
 folder must not exist yet. Nothing is written anywhere else.
 
 The os20 and os25 packages use their own core and platform names (GMSpeed20,
@@ -27,13 +27,15 @@ from pathlib import Path
 
 AUTHOR = "EmDav"
 VERSION = "0.4.13"
-DATE = "2026-12-24"
+DATE = "2026-12-27"      # date_release: change it together with VERSION
+URL = "https://github.com/emdavfpga-code/EmDav-GMRuntime"
 APPS = {"speed": ("GMSpeed", "gmspeed", "Script speed test"),
         "runtime": ("Runtime2D", "gmrt", "GameMaker-compatible runtime")}
 NAME, APP, DESCRIPTION = APPS["speed"]
 GAMES = []                                  # (title, file, save name, extra files)
 
-SDK = Path(__file__).resolve().parent / "sdk"
+HERE = Path(__file__).resolve().parent
+SDK = HERE / "sdk"
 TEMPLATES = SDK / "src/sdk/platforms/pocket/templates"
 RUNTIME = SDK / "runtime"
 # Menu definition that ships with this runtime; the template copy is older.
@@ -116,6 +118,7 @@ def build(dist, elf, variant):
 
     core = template("core.json")
     core["core"]["metadata"]["description"] = DESCRIPTION
+    core["core"]["metadata"]["url"] = URL
     write_json(core_dir / "core.json", core)
     # The Pocket allows at most four extensions per slot; the template lists more
     # for the data slots, which this app does not use. All slots stay, because
@@ -132,6 +135,13 @@ def build(dist, elf, variant):
         write_json(core_dir / f"{name}.json", template(f"{name}.json"))
     write_json(core_dir / "interact.json", load_json(INTERACT))
     write_json(dist / "Platforms" / f"{platform}.json", template("platform.json"))
+    # What the openFPGA Library reads besides the required files.
+    write_json(core_dir / "updaters.json", {"declare_ai": ["Claude"]})
+    shutil.copyfile(HERE / "art/icon.bin", core_dir / "icon.bin")
+    if GAMES:
+        write_text(core_dir / "info.txt", (HERE / "info.txt").read_text(encoding="utf-8").replace("{platform}", platform))
+        (dist / "Platforms/_images").mkdir()
+        shutil.copyfile(HERE / "art/platform.bin", dist / "Platforms/_images" / f"{platform}.bin")
 
     # Only the OS, its config and the app: no sound bank (7), no saves (10-19).
     instance = template("instance.json")
@@ -179,7 +189,7 @@ def check(dist, variant):
     """Re-read the finished tree and check that its parts agree."""
     for path in dist.rglob("*.json"):
         data = load_json(path)
-        if path.parent.name != "Platforms":
+        if path.parent.name != "Platforms" and path.name != "updaters.json":
             root = next(iter(data.values()))
             need(root.get("magic") == "APF_VER_1", f"{path}: wrong magic")
 
@@ -188,6 +198,11 @@ def check(dist, variant):
     meta = core["metadata"]
     need(core_dir.name == f"{meta['author']}.{meta['shortname']}",
          "core folder name does not match author and shortname")
+    for key, most in (("shortname", 31), ("author", 31), ("description", 63), ("url", 63), ("version", 31)):
+        need(0 < len(meta[key]) <= most, f"core.json {key} is empty or longer than {most}")
+    need((core_dir / "icon.bin").stat().st_size == 36 * 36 * 2, "wrong icon size")
+    for image in dist.glob("Platforms/_images/*.bin"):
+        need(image.stat().st_size == 521 * 165 * 2, "wrong platform image size")
     need(len(core["cores"]) == 1 and core["cores"][0]["id"] == 0,
          "expected exactly one core entry with id 0")
     entry = core["cores"][0]
@@ -230,6 +245,9 @@ def make_zip(dist, target):
 
 
 def main():
+    if sys.argv[1:] == ["--print-version"]:
+        print(VERSION)
+        return
     parser = argparse.ArgumentParser(description="Package an app for the Analogue Pocket.")
     parser.add_argument("elf", type=Path)
     parser.add_argument("output", type=Path, help="new folder to create")
@@ -264,7 +282,7 @@ def main():
         dist = work / "dist"
         build(dist, args.elf, args.variant)
         check(dist, args.variant)
-        zip_name = f"{AUTHOR}.{CORE_NAMES[args.variant]}_{VERSION}.zip"
+        zip_name = f"{AUTHOR}.{CORE_NAMES[args.variant]}_{VERSION}_{DATE}.zip"
         make_zip(dist, work / zip_name)
         work.rename(output)
     print(f"Created {output / 'dist'}\nCreated {output / zip_name}")

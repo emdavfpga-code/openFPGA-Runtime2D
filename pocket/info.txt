@@ -1,0 +1,23 @@
+EmDav 2D Runtime
+
+Runs GameMaker games (VM exports)
+from their data.win file.
+Experimental. No games included: use
+only games you have the right to run.
+
+Prepare a game on a PC with
+tools/addgame.py, or copy its data.win
+to Assets/{platform}/common
+and choose Your Game.
+
+A: Z   B: X   X: C   Y: Space
+L: A   R: S   Select: Shift
+Start: Enter   D-pad: arrows
+Select + L: show the speed
+Select + R: draw every picture
+
+Runs on openfpgaOS by ThinkElastic.
+Ogg decoder: stb_vorbis, Sean Barrett.
+C library: musl.
+Not made or endorsed by GameMaker or
+by the makers of any game.

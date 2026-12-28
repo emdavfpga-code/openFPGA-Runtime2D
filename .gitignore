@@ -13,9 +13,9 @@ __pycache__/
 *.d
 # finished packages, except the newest ZIP
 /packages/*
-!/packages/runtime-0.4.13-os20/
-/packages/runtime-0.4.13-os20/*
-!/packages/runtime-0.4.13-os20/*.zip
+!/packages/runtime-0.4.13-2026-12-27-os20/
+/packages/runtime-0.4.13-2026-12-27-os20/*
+!/packages/runtime-0.4.13-2026-12-27-os20/*.zip
 # older copies of the source
 /before-*/
 /src-before-d8/
