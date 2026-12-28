@@ -74,7 +74,6 @@ Taken on an Analogue Pocket.
   <img src="docs/images/screenshots/gato-roboto-gameplay-2.png" width="400" height="300" alt="Gato Roboto, another room">
   <img src="docs/images/screenshots/undertale-title.png" width="400" height="300" alt="UNDERTALE title">
   <img src="docs/images/screenshots/undertale-battle.png" width="400" height="300" alt="UNDERTALE battle with Froggit">
-  <img src="docs/images/screenshots/deltarune-title.png" width="400" height="300" alt="DELTARUNE title">
   <img src="docs/images/screenshots/deltarune-opening.png" width="400" height="300" alt="DELTARUNE Chapter 1 opening">
   <img src="docs/images/screenshots/deltarune-chapter-1.png" width="400" height="300" alt="Kris and Toriel in DELTARUNE Chapter 1">
   <img src="docs/images/screenshots/deltarune-chapter-2.png" width="400" height="300" alt="DELTARUNE Chapter 2 title">
