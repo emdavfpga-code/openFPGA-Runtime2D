@@ -178,7 +178,7 @@ def build(dist, elf, variant):
                "   Then choose Your Game. Better, and needed for games with separate music:\n"
                "   prepare the game with tools/addgame.py, which makes its menu entry too.\n"
                "   Select + L shows the speed. Only use games you have the right to run.\n" if GAMES else "") + "\n"
-            "This is a private test package. Do not redistribute it.\n")
+            f"Source, help and credits: {URL}\n")
     for name in NOTICES:
         notice = (SDK / name).read_text(encoding="utf-8")
         text += f"\n\nBundled component notice: {name}\n\n{notice}"
