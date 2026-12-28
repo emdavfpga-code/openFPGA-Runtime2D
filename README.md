@@ -99,4 +99,4 @@ Please also buy the games you play, and support the people who made them.
 
 The complete source is in [`src`](src) and [`pocket`](pocket), with a [build guide](docs/BUILD.md). See [CREDITS.md](CREDITS.md) for everyone whose work this builds on. Claude helped to write this core.
 
-The games shown and their artwork belong to their respective rights holders. This is an independent project, not affiliated with or endorsed by GameMaker, by the makers of any game, or by Analogue.
+Licensed under [GPL-3.0](LICENSE), except for the parts by others listed in the credits. The games shown and their artwork belong to their respective rights holders. This is an independent project, not affiliated with or endorsed by GameMaker, by the makers of any game, or by Analogue.

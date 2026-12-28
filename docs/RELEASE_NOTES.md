@@ -11,6 +11,8 @@ An experimental core that plays 2D GameMaker games from your own copy of the gam
 
 Tested on one Pocket. No game has been played through to the end. Sleep is not supported.
 
+Source: this tag. Licensed under GPL-3.0.
+
 ---
 
 ## Support

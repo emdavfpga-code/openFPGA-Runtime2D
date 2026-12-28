@@ -8,3 +8,5 @@
 - **EmDav**: the runtime, the Pocket app, the tools and hardware testing, with help from Claude.
 
 The runtime was written from notes on the file format, in `docs/format-notes.md`. No code was taken from other GameMaker projects.
+
+Everything is GPL-3.0 unless it is listed above with another licence or its header says otherwise.
