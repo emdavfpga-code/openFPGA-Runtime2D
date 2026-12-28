@@ -8,7 +8,7 @@
 #include <unistd.h>
 #include "of.h"
 #include "sndasync.h"
-#define VERSION_TEXT "0.4.13"
+#define VERSION_TEXT "0.4.14"
 #ifdef FAKE_OF_H
 #define CLOCK() 0u                                  /* the clock of the PC tests moves on whenever it is read */
 #define TEST(name) (getenv(name) != 0)

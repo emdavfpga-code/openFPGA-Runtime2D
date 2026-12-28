@@ -3,7 +3,7 @@
 Plain C11, written from [format-notes.md](format-notes.md); no code taken from other GameMaker projects. Get the source together with the openfpgaOS kit:
 
 ```
-git clone --recurse-submodules https://github.com/emdavfpga-code/EmDav-GMRuntime.git
+git clone --recurse-submodules https://github.com/emdavfpga-code/openFPGA-Runtime2D.git
 ```
 
 The FPGA file is the ready-made openfpgaOS one from that kit; nothing here needs Quartus.
@@ -39,6 +39,6 @@ Packages follow the rules of the [openFPGA Library](https://github.com/openfpga-
 
 1. Raise `VERSION` and `DATE` in `pocket/package.py` and `VERSION_TEXT` in `pocket/gmrt/main.c`.
 2. Try it: run the workflow "Pocket package" by hand. It builds the core and checks the ZIP without releasing anything.
-3. Push a tag with the same version, such as `v0.4.14`, after rewriting `docs/RELEASE_NOTES.md`. The workflow then makes a GitHub release with those notes and one ZIP, `EmDav.Runtime2D20_VERSION_DATE.zip`. Never replace a released ZIP: make a new version.
+3. Push a tag with the same version, such as `v0.4.15`, after rewriting `docs/RELEASE_NOTES.md`. The workflow then makes a GitHub release with those notes and one ZIP, `EmDav.Runtime2D20_VERSION_DATE.zip`. Never replace a released ZIP: make a new version.
 
 `sh tools/library/check.sh FILE.zip` and `sh tools/library/validate.sh FILE.zip` do the same checks on a PC (the second one needs Node.js). The platform is `runtime2d20`, category Computer. `pocket/art/make_art.py` draws the icon and the platform picture. MRA files are for arcade ROMs, so this core has none. Claude helped to write this core, which `updaters.json` says as well.

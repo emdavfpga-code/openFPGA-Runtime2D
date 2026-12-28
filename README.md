@@ -1,16 +1,16 @@
 # EmDav 2D Runtime for Analogue Pocket
 
-**v0.4.13 · Experimental · By EmDav**
+**v0.4.14 · Experimental · By EmDav**
 
 ![Runtime2D](docs/images/runtime2d.png)
 
 Plays 2D games made with GameMaker from your own copy of the game, under **Computer → Runtime2D20**. One core for many games: each game is only data. Written from scratch, on [openfpgaOS](https://github.com/openfpgaOS/openfpgaSDK) by ThinkElastic.
 
-[Download the latest release](https://github.com/emdavfpga-code/EmDav-GMRuntime/releases/latest)
+[Download the latest release](https://github.com/emdavfpga-code/openFPGA-Runtime2D/releases/latest)
 
 ## Install
 
-1. Download the ZIP from [Releases](https://github.com/emdavfpga-code/EmDav-GMRuntime/releases) and extract it on your computer.
+1. Download the ZIP from [Releases](https://github.com/emdavfpga-code/openFPGA-Runtime2D/releases) and extract it on your computer.
 2. Merge the **Assets**, **Cores** and **Platforms** folders into the root of your Pocket microSD.
 3. Prepare a game from your own copy (below). The release contains no games.
 4. Eject the card safely, start the Pocket, open **openFPGA → Computer → Runtime2D20** and pick your game.

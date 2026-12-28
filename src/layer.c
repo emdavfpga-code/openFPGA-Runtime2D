@@ -103,7 +103,7 @@ static void drawtile(Gfx *G, Elem *e, float ox, float oy) { float r[4] = { (floa
 typedef struct { uint32_t tp, frames; int tw, th, bx, by, cols, n, count; int64_t len; } Tset;
 static int tset(Gfx *G, int bg, Tset *t) {
     Gm *g = G->g; const Chunk *c = gm_chunk(g, "BGND"); if (!c || c->len < 4 || bg < 0 || (uint32_t)bg >= gm_u32(g, c->off)) return 0; uint32_t e = gm_u32(g, c->off + 4 + 4*bg); if (!e || g->major < 2) return 0;
-    t->tp = gm_u32(g, e+16); t->tw = (int)gm_u32(g, e+24); t->th = (int)gm_u32(g, e+28); uint32_t k = e + 32 + (ver(g, 2024, 14, 1) ? 8 : 0); t->bx = (int)gm_u32(g, k); t->by = (int)gm_u32(g, k+4); t->cols = (int)gm_u32(g, k+8); t->n = (int)gm_u32(g, k+12); t->count = (int)gm_u32(g, k+16); t->len = gm_u32(g, k+24) | (int64_t)gm_u32(g, k+28) << 32; t->frames = k + 32;
+    t->tp = gm_u32(g, e+16); t->tw = (int)gm_u32(g, e+24); t->th = (int)gm_u32(g, e+28); uint32_t k = e + 32 + (ver(g, 2024, 14, 1) ? 8 : 0); t->bx = (int)gm_u32(g, k); t->by = (int)gm_u32(g, k+4); t->cols = (int)gm_u32(g, k+8); t->n = (int)gm_u32(g, k+12); t->count = (int)gm_u32(g, k+16); t->len = (int64_t)(gm_u32(g, k+24) | (uint64_t)gm_u32(g, k+28) << 32); t->frames = k + 32;
     return t->tw > 0 && t->th > 0 && t->cols > 0 && t->n > 0 && t->tw < 5000 && t->th < 5000 && t->bx >= 0 && t->bx < 1000 && t->by >= 0 && t->by < 1000 && t->cols < 100000 && t->n < 100000;
 }
 static void onetile(Gfx *G, Tset *t, uint32_t w, float x, float y, uint32_t col, float al) {
