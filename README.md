@@ -1,6 +1,6 @@
 # EmDav 2D Runtime for Analogue Pocket
 
-**v0.4.14 · Experimental · By EmDav**
+**v0.4.15 · Experimental · By EmDav**
 
 ![Runtime2D](docs/images/runtime2d.png)
 
@@ -59,6 +59,18 @@ Other GameMaker games may work if they were exported with the VM. Games exported
 | Select + R | Draw every picture, also in slow scenes |
 
 Games that support a gamepad see the Pocket's buttons as one.
+
+**Gato Roboto** has its own layout, the same as the symbols on its screen:
+
+| Pocket | In the game |
+| --- | --- |
+| A | Jump, and confirm in menus |
+| X | Shoot |
+| B | Rocket |
+| Y | Leave the mech |
+| R | Dash |
+
+You can change it under **Options → Keymapping**. The symbols beside the play area keep showing the layout above.
 
 ## Saving
 

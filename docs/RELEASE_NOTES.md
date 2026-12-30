@@ -1,6 +1,11 @@
-## EmDav 2D Runtime for Analogue Pocket v0.4.14
+## EmDav 2D Runtime for Analogue Pocket v0.4.15
 
-First public release. An experimental core that plays 2D GameMaker games from your own copy of the game. Find it under **Computer → Runtime2D20**.
+Fixes the controls of Gato Roboto. No need to prepare your game again.
+
+- **Rockets fire.** Every button did two jobs at once, and the game always chose the normal shot over the rocket. Now each button has one job: A jump, X shoot, B rocket, Y leave the mech, R dash.
+- **Options → Keymapping works.** If you changed the buttons there before, set them once more: the Pocket's buttons now stand for other keys.
+
+An experimental core that plays 2D GameMaker games from your own copy of the game. Find it under **Computer → Runtime2D20**.
 
 - Tried on a Pocket with Gato Roboto, UNDERTALE 1.08 and DELTARUNE Chapter 1. DELTARUNE Chapters 2 and 3 start, but Chapter 3 is far too slow.
 - Each game has its own save file and a log for finding problems.

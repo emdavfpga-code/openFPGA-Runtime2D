@@ -13,6 +13,7 @@
     "lazy-short": "gml_Script_process_mapmanager_generate_minimap,gml_Script_init_savefile,gml_Script_init_savefile_ini,gml_Script_init_savefile1",
     "file-volume": "gml_Script_process_set_audio_relative_gain",
     "crop": 400,
+    "keys": "90,67,88,16,65,32,81,87,83",
     "place": "current_room",
     "skip-after": 900,
     "press-start": "r_cutscene,439"

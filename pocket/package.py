@@ -26,8 +26,8 @@ import zipfile
 from pathlib import Path
 
 AUTHOR = "EmDav"
-VERSION = "0.4.14"
-DATE = "2026-12-28"      # date_release: change it together with VERSION
+VERSION = "0.4.15"
+DATE = "2026-12-30"      # date_release: change it together with VERSION
 URL = "https://github.com/emdavfpga-code/openFPGA-Runtime2D"
 APPS = {"speed": ("GMSpeed", "gmspeed", "Script speed test"),
         "runtime": ("Runtime2D", "gmrt", "GameMaker-compatible runtime")}

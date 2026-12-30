@@ -30,6 +30,7 @@ The file `~config` holds lines `key=value`. All are optional; they come from `to
 | `crop` | show only this many middle columns of a wider picture |
 | `place` | global variable that names the current place, for games that keep everything in one room (door times in the log) |
 | `skip-after` | ticks in a room before pictures may be left out on slow scenes (120); -1 = never |
+| `keys` | the only key codes the game gets, for A, B, X, Y, L, R, L2, R2, Select (and Start): for a game that gives the gamepad's buttons and the keys different jobs |
 | `press-start` | `room,tick`: press Start once at that moment, unless Select is held |
 | `lazy-short` | scripts that only need the short version of a long text |
 | `file-volume` | scripts in which `audio_sound_get_gain` of a sound file gives the volume from the game file, not the last one set. For options pages that multiply the volume by itself for every picture |

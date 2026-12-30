@@ -8,7 +8,7 @@
 #include <unistd.h>
 #include "of.h"
 #include "sndasync.h"
-#define VERSION_TEXT "0.4.14"
+#define VERSION_TEXT "0.4.15"
 #ifdef FAKE_OF_H
 #define CLOCK() 0u                                  /* the clock of the PC tests moves on whenever it is read */
 #define TEST(name) (getenv(name) != 0)
@@ -85,14 +85,17 @@ static const Plat plat = { p_load, p_save, p_del };
 static void pages(int i, int n) { printf("\rPictures: %d of %d ", i + 1, n); fflush(stdout); }
 static void say(const char *s) { printf("%s\n", s); }
 
-/* buttons act as a gamepad and as common keys at the same time */
-static const struct { uint32_t of; uint8_t pad, key; } MAP[] = {
+/* Buttons act as a gamepad and as common keys at the same time. That is wrong for a game that gives both a job of their own: one button would then do
+ * two things. "keys" in the settings lists such a game's keys, in the order of MAP; the game then gets only those, and a gamepad without buttons. */
+static uint32_t buttons; static int keys_only;
+static struct { uint32_t of; uint8_t pad, key; } MAP[] = {
     {OF_BTN_A,PAD_A,'Z'},{OF_BTN_B,PAD_B,'X'},{OF_BTN_X,PAD_X,'C'},{OF_BTN_Y,PAD_Y,' '},{OF_BTN_L1,PAD_L,'A'},{OF_BTN_R1,PAD_R,'S'},{OF_BTN_L2,PAD_L2,'Q'},{OF_BTN_R2,PAD_R2,'W'},{OF_BTN_SELECT,PAD_SELECT,16},{OF_BTN_START,PAD_START,13},{OF_BTN_L3,PAD_L3,0},{OF_BTN_R3,PAD_R3,0},
     {OF_BTN_UP,PAD_UP,38},{OF_BTN_DOWN,PAD_DOWN,40},{OF_BTN_LEFT,PAD_LEFT,37},{OF_BTN_RIGHT,PAD_RIGHT,39} };
 static void input(void) {
-    static uint32_t old; of_input_poll(); of_input_state_t s; of_input_state(0, &s); Input *in = &vm.in; uint32_t now = s.buttons, dn = now & ~old, up = old & ~now; old = now;
+    static uint32_t old; of_input_poll(); of_input_state_t s; of_input_state(0, &s); Input *in = &vm.in; uint32_t now = buttons = s.buttons, dn = now & ~old, up = old & ~now; old = now;
     in->pad_present = 1; in->pad = in->pad_pressed = in->pad_released = 0; memset(in->pressed, 0, sizeof in->pressed); memset(in->released, 0, sizeof in->released);
     for (unsigned i = 0; i < sizeof MAP / sizeof *MAP; i++) { uint32_t m = MAP[i].of, b = 1u << MAP[i].pad; int k = MAP[i].key; if (now & m) in->pad |= b; if (dn & m) in->pad_pressed |= b; if (up & m) in->pad_released |= b; if (k) { in->held[k] = (now & m) != 0; if (dn & m) { in->pressed[k] = 1; in->lastkey = k; } if (up & m) in->released[k] = 1; } }
+    if (keys_only) in->pad = in->pad_pressed = in->pad_released = 0;
     in->axis[0] = s.joy_lx / 32768.0f; in->axis[1] = s.joy_ly / 32768.0f; in->axis[2] = s.joy_rx / 32768.0f; in->axis[3] = s.joy_ry / 32768.0f;
 }
 
@@ -142,6 +145,11 @@ static void breath(void) {                          /* scripts keep the game bus
 static uint32_t draw_from, draw_us;
 static void drawing(int done) { if (done) draw_us = CLOCK() - draw_from; else draw_from = CLOCK(); }
 static long conf(const char *key, long none) { const char *s = have_pak ? pak_conf(&pak, key) : 0; return s ? strtol(s, 0, 10) : none; }
+static void set_keys(void) {
+    const char *k = have_pak ? pak_conf(&pak, "keys") : 0;
+    if (!k) for (int i = 0; i < g.nnames; i++) if (!strcmp(g.names[i], "keybinding_rocket_key")) { k = "90,67,88,16,65,32,81,87,83"; break; }       /* Gato Roboto, also when it was prepared before "keys" existed: jump, rocket, shoot, leave; R dashes */
+    for (unsigned i = 0; k && *k && i < sizeof MAP / sizeof *MAP; i++) { char *e; long v = strtol(k, &e, 10); if (e == k) break; MAP[i].key = (uint8_t)v; keys_only = 1; k = *e == ',' ? e + 1 : e; }
+}
 static int name_of(const char *key) { const char *s = have_pak ? pak_conf(&pak, key) : 0; if (s) for (int i = 0; i < g.nnames; i++) if (!strcmp(g.names[i], s)) return i; return -1; }
 
 int main(void) {
@@ -162,13 +170,13 @@ int main(void) {
     if (q) { setvbuf(q, 0, _IONBF, 0); if (from_pics(q, 0, magic, 4) || memcmp(magic, "EMPC", 4)) fclose(q); else { printf("Loading pictures...\n"); const char *why = gfx_pics(&vm, from_pics, q, (uint32_t)g.total); if (why) { printf("Cannot use the picture file: %s\n", why); fclose(q); } else have_pics = 1; } }      /* without it the game still runs, with pauses */
     gfx_preload(&vm, pages); snd_preload(&vm);
     of_audio_init(); cap = of_audio_free(); checkpoint("launch", ""); phase = "start-up scripts"; if (vm_start(&vm)) stop("The game stopped with an error", vm.err);
-    vm_drawing = drawing; if (TEST("APP_BREATH")) vm_breath = breath; if (TEST("APP_DEFER")) snd_defer = 1;
+    set_keys(); vm_drawing = drawing; if (TEST("APP_BREATH")) vm_breath = breath; if (TEST("APP_DEFER")) snd_defer = 1;
 
     int place_name = name_of("place"), skip_after = (int)conf("skip-after", 120), press_room = -1, press_at = 0; const char *pr = have_pak ? pak_conf(&pak, "press-start") : 0;       /* press-start=room,tick: skips a long introduction once, unless Select is held as it starts */
     if (pr) { const char *c = strchr(pr, ','); if (c) { press_at = atoi(c + 1); for (int i = 0; i < g.nroom; i++) if (!strncmp(g.room[i].name, pr, (size_t)(c - pr)) && !g.room[i].name[c - pr]) press_room = i; } }
     static char here[8]; uint32_t next = of_time_us(), stamp = next, logic = 0, draw = 0, video = 0, audio = 0, ticks = 0, shown = 0, cost = 0, longest = 0; int32_t behind = 0; uint32_t top = next; int combo = 0, toggle = 0, adaptive = skip_after >= 0, remaining = 0, again = 0, prev = -1, pressing = 0;
     for (;;) {
-        phase = "input"; input(); int select = vm.in.pad >> PAD_SELECT & 1, c = select && (vm.in.pad >> PAD_L & 1), r = select && (vm.in.pad >> PAD_R & 1);
+        phase = "input"; input(); int select = (buttons & OF_BTN_SELECT) != 0, c = select && (buttons & OF_BTN_L1), r = select && (buttons & OF_BTN_R1);
         if (c && !combo) { overlay = !overlay; printf("\033[2J\033[H"); of_video_set_display_mode(overlay ? OF_DISPLAY_OVERLAY : OF_DISPLAY_FRAMEBUFFER); }
         if (r && !toggle) { adaptive = !adaptive; remaining = 0; }
         combo = c; toggle = r;
