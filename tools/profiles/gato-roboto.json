@@ -15,6 +15,7 @@
     "crop": 400,
     "keys": "90,67,88,16,65,32,81,87,83",
     "place": "current_room",
+    "stray": "obj_rocket_new,obj_camera,xmin,ymin,xmax,ymax,304,192,64",
     "skip-after": 900,
     "press-start": "r_cutscene,439"
   }

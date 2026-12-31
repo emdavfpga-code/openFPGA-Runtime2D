@@ -1,9 +1,9 @@
-## EmDav 2D Runtime for Analogue Pocket v0.4.15
+## EmDav 2D Runtime for Analogue Pocket v0.4.16
 
-Fixes the controls of Gato Roboto. No need to prepare your game again.
+Makes Gato Roboto faster once you have the rockets. No need to prepare your game again.
 
-- **Rockets fire.** Every button did two jobs at once, and the game always chose the normal shot over the rocket. Now each button has one job: A jump, X shoot, B rocket, Y leave the mech, R dash.
-- **Options → Keymapping works.** If you changed the buttons there before, set them once more: the Pocket's buttons now stand for other keys.
+- **Rooms no longer slow down the longer you stay.** Rockets that hit nothing flew on for ever outside the room, with their smoke. They now go once they are well outside it.
+- **Breaking blocks costs less.** The moment they burst, and the second after it while the pieces fly.
 
 An experimental core that plays 2D GameMaker games from your own copy of the game. Find it under **Computer → Runtime2D20**.
 

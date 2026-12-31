@@ -115,6 +115,24 @@ static void enter_room(Vm *vm, int r, int first) {
     if (R0->ccode >= 0) vm_exec(vm, R0->ccode, 0, vm->global, vm->global, 0, 0);
     all(vm, 7, 4); sweep(vm);
 }
+/* ---------- things that left the place for good ---------- */
+/* Some games never remove a shot that hits nothing: it flies on for ever, and with it its smoke and its search for walls. vm_stray names such objects and
+ * the one that holds the borders: "object,holder,left,top,right,bottom,width,height,margin", where width and height are added to the right and bottom ones
+ * (0 when the borders are those of the place, one screen when they are the camera's). Once outside by more than the margin they go, without a destroy event. */
+static struct { int obj, by, v[4]; gm_real w, h, m; } stray = { .obj = -1 };
+void vm_stray(Vm *vm, const char *s) {
+    char w[9][64]; int n = 0; stray.obj = -1; if (!s) return;
+    for (; n < 9; n++) { size_t k = strcspn(s, ","); if (!k || k > 63) return; memcpy(w[n], s, k); w[n][k] = 0; s += k; if (*s) s++; else { n++; break; } } if (n < 9) return;
+    int ob = -1; stray.by = -1; for (int i = 0; i < vm->g->nobj; i++) { const char *q = vm->g->obj[i].name; if (!q) continue; if (!strcmp(q, w[0])) ob = i; if (!strcmp(q, w[1])) stray.by = i; } if (ob < 0 || stray.by < 0) return;
+    for (int i = 0; i < 4; i++) stray.v[i] = name_id(vm, w[2 + i]);
+    stray.w = (gm_real)atof(w[6]); stray.h = (gm_real)atof(w[7]); stray.m = (gm_real)atof(w[8]); stray.obj = ob;
+}
+static __attribute__((noinline)) void strays(Vm *vm) {
+    if (!inst_find(vm, stray.obj)) return; Obj *c = inst_find(vm, stray.by); if (!c) return; gm_real b[4];
+    for (int i = 0; i < 4; i++) { const Val *v = map_get(&c->m, stray.v[i]); if (!v || (v->t != V_REAL && v->t != V_I32)) return; b[i] = v->t == V_REAL ? v->u.r : (gm_real)v->u.i; } if (!(b[2] >= b[0] && b[3] >= b[1])) return;
+    for (int i = 0; i < vm->ninst; i++) { Obj *o = vm->inst[i]; if (o->dead || !obj_is(vm->g, o->obj, stray.obj)) continue; gm_real x = R(o, I_x), y = R(o, I_y);
+        if (x < b[0] - stray.m || x > b[2] + stray.w + stray.m || y < b[1] - stray.m || y > b[3] + stray.h + stray.m) inst_destroy(vm, o, 0); }
+}
 /* ---------- keyboard and mouse events ---------- */
 static void input_events(Vm *vm) {
     Input *in = &vm->in; int any[3] = {0}; const uint8_t *k[3] = { in->held, in->pressed, in->released }; static const int ty[3] = { 5, 9, 10 };
@@ -179,7 +197,7 @@ static __attribute__((noinline)) int frame(Vm *vm) {
     }
     over(vm, 7, 0, outside);
     if (vm->phys) phys_step(vm, fps);
-    col_events(vm); seq_event(vm, 2); all(vm, 3, 2); part_frame(vm); sweep(vm);
+    col_events(vm); seq_event(vm, 2); all(vm, 3, 2); part_frame(vm); if (stray.obj >= 0 && !(vm->frame_no & 7)) strays(vm); sweep(vm);
     snd_frame(vm); vm->frame_no++; if (vm_drawing) vm_drawing(0); gfx_frame(vm); if (vm_drawing) vm_drawing(1); sweep(vm);
     vm->gv[G_current_time] = v_real(v_num(vm, vm->gv[G_current_time]) + (gm_real)(1000 / fps));
     if (vm->restart) { vm->restart = 0; rooms_reset(vm); vm->gv[G_room_persistent] = v_bool(0); vm->room_next = g->order[0]; for (int i = 0; i < vm->ninst; i++) { Obj *o = vm->inst[i]; SETV(persistent, 0); } }

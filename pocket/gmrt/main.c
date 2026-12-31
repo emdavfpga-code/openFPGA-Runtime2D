@@ -8,7 +8,7 @@
 #include <unistd.h>
 #include "of.h"
 #include "sndasync.h"
-#define VERSION_TEXT "0.4.15"
+#define VERSION_TEXT "0.4.16"
 #ifdef FAKE_OF_H
 #define CLOCK() 0u                                  /* the clock of the PC tests moves on whenever it is read */
 #define TEST(name) (getenv(name) != 0)
@@ -145,11 +145,13 @@ static void breath(void) {                          /* scripts keep the game bus
 static uint32_t draw_from, draw_us;
 static void drawing(int done) { if (done) draw_us = CLOCK() - draw_from; else draw_from = CLOCK(); }
 static long conf(const char *key, long none) { const char *s = have_pak ? pak_conf(&pak, key) : 0; return s ? strtol(s, 0, 10) : none; }
+static int has_name(const char *s) { for (int i = 0; i < g.nnames; i++) if (!strcmp(g.names[i], s)) return 1; return 0; }
 static void set_keys(void) {
     const char *k = have_pak ? pak_conf(&pak, "keys") : 0;
-    if (!k) for (int i = 0; i < g.nnames; i++) if (!strcmp(g.names[i], "keybinding_rocket_key")) { k = "90,67,88,16,65,32,81,87,83"; break; }       /* Gato Roboto, also when it was prepared before "keys" existed: jump, rocket, shoot, leave; R dashes */
+    if (!k && has_name("keybinding_rocket_key")) k = "90,67,88,16,65,32,81,87,83";       /* Gato Roboto, also when it was prepared before "keys" existed: jump, rocket, shoot, leave; R dashes */
     for (unsigned i = 0; k && *k && i < sizeof MAP / sizeof *MAP; i++) { char *e; long v = strtol(k, &e, 10); if (e == k) break; MAP[i].key = (uint8_t)v; keys_only = 1; k = *e == ',' ? e + 1 : e; }
 }
+static void set_stray(void) { const char *k = have_pak ? pak_conf(&pak, "stray") : 0; if (!k && has_name("keybinding_rocket_key")) k = "obj_rocket_new,obj_camera,xmin,ymin,xmax,ymax,304,192,64"; vm_stray(&vm, k); }      /* Gato Roboto, also when it was prepared before */
 static int name_of(const char *key) { const char *s = have_pak ? pak_conf(&pak, key) : 0; if (s) for (int i = 0; i < g.nnames; i++) if (!strcmp(g.names[i], s)) return i; return -1; }
 
 int main(void) {
@@ -170,7 +172,7 @@ int main(void) {
     if (q) { setvbuf(q, 0, _IONBF, 0); if (from_pics(q, 0, magic, 4) || memcmp(magic, "EMPC", 4)) fclose(q); else { printf("Loading pictures...\n"); const char *why = gfx_pics(&vm, from_pics, q, (uint32_t)g.total); if (why) { printf("Cannot use the picture file: %s\n", why); fclose(q); } else have_pics = 1; } }      /* without it the game still runs, with pauses */
     gfx_preload(&vm, pages); snd_preload(&vm);
     of_audio_init(); cap = of_audio_free(); checkpoint("launch", ""); phase = "start-up scripts"; if (vm_start(&vm)) stop("The game stopped with an error", vm.err);
-    set_keys(); vm_drawing = drawing; if (TEST("APP_BREATH")) vm_breath = breath; if (TEST("APP_DEFER")) snd_defer = 1;
+    set_keys(); set_stray(); vm_drawing = drawing; if (TEST("APP_BREATH")) vm_breath = breath; if (TEST("APP_DEFER")) snd_defer = 1;
 
     int place_name = name_of("place"), skip_after = (int)conf("skip-after", 120), press_room = -1, press_at = 0; const char *pr = have_pak ? pak_conf(&pak, "press-start") : 0;       /* press-start=room,tick: skips a long introduction once, unless Select is held as it starts */
     if (pr) { const char *c = strchr(pr, ','); if (c) { press_at = atoi(c + 1); for (int i = 0; i < g.nroom; i++) if (!strncmp(g.room[i].name, pr, (size_t)(c - pr)) && !g.room[i].name[c - pr]) press_room = i; } }

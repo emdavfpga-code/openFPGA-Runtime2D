@@ -159,6 +159,7 @@ typedef struct Vm {
 } Vm;
 
 int  vm_init(Vm *vm, Gm *g);                /* 0 = ok */
+void vm_stray(Vm *vm, const char *what);     /* things to remove once they left the place for good (run.c); 0 = none */
 int  vm_start(Vm *vm);                      /* global scripts, first room */
 int  vm_frame(Vm *vm);                      /* one step + draw. 1 = game ended, <0 = error */
 int  vm_builtin_find(const char *name);     /* -1 = none */

@@ -15,7 +15,15 @@ FN(b_real) { NEED(1); return v_real(v_num(vm, a[0])); }
 FN(b_int64) { NEED(1); return v_i64(v_int(vm, a[0])); }
 FN(b_bool) { NEED(1); return v_bool(v_true(a[0])); }
 #define M1(n, e) FN(n) { NEED(1); gm_real x = N(0); RET(e); }
-M1(b_floor, floor(x)) M1(b_ceil, ceil(x)) M1(b_abs, fabs(x)) M1(b_sign, (x > 0) - (x < 0)) M1(b_frac, x - trunc(x)) M1(b_sqr, x * x) M1(b_sin, sin(x)) M1(b_cos, cos(x)) M1(b_tan, tan(x))
+M1(b_floor, floor(x)) M1(b_ceil, ceil(x)) M1(b_abs, fabs(x)) M1(b_sign, (x > 0) - (x < 0)) M1(b_frac, x - trunc(x)) M1(b_sqr, x * x) M1(b_tan, tan(x))
+#ifdef GM_REAL32
+/* Things that sway count their angle up in the same steps, so the same few are asked for again and again: the last answers are kept */
+static struct { uint32_t x; gm_real y; } seen_sin[64], seen_cos[64];
+#define KEPT(n, f, tab) FN(n) { NEED(1); union { gm_real r; uint32_t u; } k = { N(0) }; unsigned i = (k.u ^ k.u >> 11 ^ k.u >> 19) & 63; if (tab[i].x != k.u || !k.u) { tab[i].y = f(k.r); tab[i].x = k.u; } return v_real(tab[i].y); }
+KEPT(b_sin, sin, seen_sin) KEPT(b_cos, cos, seen_cos)
+#else
+M1(b_sin, sin(x)) M1(b_cos, cos(x))
+#endif
 M1(b_dsin, vm_sind(x)) M1(b_dcos, vm_cosd(x)) M1(b_arctan, atan(x)) M1(b_exp, exp(x)) M1(b_ln, log(x)) M1(b_degtorad, x * D2R) M1(b_radtodeg, x / D2R)
 M1(b_round, x - floor(x) == HALF ? 2 * floor((floor(x) + 1) * HALF) : floor(x) + (x - floor(x) > HALF))
 FN(b_sqrt) { NEED(1); gm_real x = N(0); if (x < 0) { if (x < -vm->eps) vm_err(vm, "square root of a negative number"); x = 0; } RET(sqrt(x)); }
@@ -30,12 +38,13 @@ FN(b_pdir) { NEED(4); gm_real d = atan2(N(1) - N(3), N(2) - N(0)) / D2R; RET(d <
 FN(b_ldx) { NEED(2); RET(N(0) * vm_cosd(N(1))); }
 FN(b_ldy) { NEED(2); RET(-N(0) * vm_sind(N(1))); }
 /* our own generator: results differ from GameMaker's for the same seed */
-static double rnd(Vm *vm) { vm->rng ^= vm->rng << 13; vm->rng ^= vm->rng >> 7; vm->rng ^= vm->rng << 17; return (double)(vm->rng >> 11) / 9007199254740992.0; }
-FN(b_random) { NEED(1); RET(rnd(vm) * N(0)); }
-FN(b_irandom) { NEED(1); RET(floor(rnd(vm) * (floor(N(0)) + 1))); }
-FN(b_random_range) { NEED(2); RET(N(0) + rnd(vm) * (N(1) - N(0))); }
-FN(b_irandom_range) { NEED(2); double l = floor(N(0)); RET(l + floor(rnd(vm) * (floor(N(1)) - l + 1))); }
-FN(b_choose) { NEED(1); return a[(int)(rnd(vm) * c)]; }
+#include "rnd.h"
+static inline uint64_t bits53(Vm *vm) { vm->rng ^= vm->rng << 13; vm->rng ^= vm->rng >> 7; vm->rng ^= vm->rng << 17; return vm->rng >> 11; }
+FN(b_random) { NEED(1); uint64_t r = bits53(vm); return v_real(rnd_between(r, 0, N(0))); }
+FN(b_irandom) { NEED(1); uint64_t r = bits53(vm); return v_real(rnd_upto(r, 0, floor(N(0)) + 1)); }
+FN(b_random_range) { NEED(2); uint64_t r = bits53(vm); gm_real l = N(0); return v_real(rnd_between(r, l, N(1) - l)); }
+FN(b_irandom_range) { NEED(2); uint64_t r = bits53(vm); double l = floor(N(0)); return v_real(rnd_upto(r, l, floor(N(1)) - l + 1)); }
+FN(b_choose) { NEED(1); return a[rnd_pick(bits53(vm), c)]; }
 
 static Str *S(Vm *vm, Val v) { return v_string(vm, v).u.s; }
 static uint32_t u8from(Str *s, uint32_t p, int64_t n) {      /* byte offset of the character that is n further than the one at p */
