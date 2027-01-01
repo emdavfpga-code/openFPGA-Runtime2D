@@ -396,16 +396,17 @@ void gfx_frame(Vm *vm) { gx_fold();
     inst_order(vm); const uint8_t *nd = nodraw_of == vm && G->picked ? nodraw : 0; nunlisted = 0; unlisted_epoch = d8_epoch;
     if (nd && vm->ninst > capunlisted) { int *q = realloc(unlisted, ((size_t)vm->ninst + 256) * sizeof *q); if (q) { unlisted = q; capunlisted = vm->ninst + 256; } else nd = 0; }
     /* the instances, looked at again only when one may have changed */
-    static Item *keep; static int nkeep, capkeep, kepthid, keptn; static unsigned keptgen; static const uint8_t *keptnd; unsigned gen = inst_order(vm);
+    static Item *keep; static int *keepat, nkeep, capkeep, kepthid, keptn; static unsigned keptgen;      /* keepat: their places */ static const uint8_t *keptnd; unsigned gen = inst_order(vm);
     if (keep && !inst_relist && !inst_dying && keptgen == gen && keptn == vm->ninst && keptnd == nd) { memcpy(l + n, keep, (size_t)nkeep * sizeof *l); n += nkeep; nunlisted = kepthid;
 #ifdef LISTCHECK
         { int k = n - nkeep, h = 0; for (int i = 0; i < vm->ninst; i++) { Obj *o = vm->inst[i]; if (o->dead) continue; if (k < n && l[k].p == (void *)o) { if (l[k].depth != (float)R(o, I_depth)) { fprintf(stderr, "LISTCHECK depth\n"); abort(); } k++; } else { while (h < nunlisted && unlisted[h] < i) h++; if (h >= nunlisted || unlisted[h] != i) { fprintf(stderr, "LISTCHECK %d is not listed\n", o->iid); abort(); } } } if (k != n) { fprintf(stderr, "LISTCHECK too many\n"); abort(); } }
 #endif
         goto listed; }
-    int from = n;
-    for (int i = 0; i < vm->ninst; i++) if (nd && inst_q.ob[i] >= 0 && nd[inst_q.ob[i]]) unlisted[nunlisted++] = i; else if (!vm->inst[i]->dead) l[n++] = (Item){ (float)R(vm->inst[i], I_depth), 2, (int16_t)inst_rank(vm, vm->inst[i]), vm->inst[i]->iid, vm->inst[i] };
-    if (vm->ninst > capkeep) { free(keep); capkeep = vm->ninst + 256; keep = malloc((size_t)capkeep * sizeof *keep); if (!keep) capkeep = 0; }
-    if (keep) { nkeep = n - from; memcpy(keep, l + from, (size_t)nkeep * sizeof *keep); kepthid = nunlisted; keptn = vm->ninst; keptgen = gen; keptnd = nd; inst_relist = 0; for (int i = 0; i < vm->ninst; i++) { vm->inst[i]->gc.still |= Q_LISTED; inst_q.q[i] |= Q_LISTED; } }
+    int from = n, same = 0;     /* when some only came or went, those before the first of them stay as they are listed */
+    if (keep && !inst_relist && !inst_dying && keptnd == nd) { same = inst_kept(keptgen); if (same > keptn) same = keptn; while (nkeep && keepat[nkeep-1] >= same) nkeep--; while (kepthid && unlisted[kepthid-1] >= same) kepthid--; memcpy(l + n, keep, (size_t)nkeep * sizeof *l); n += nkeep; nunlisted = kepthid; } else nkeep = 0;
+    if (vm->ninst > capkeep) { int k = vm->ninst + 256; Item *p = realloc(keep, (size_t)k * sizeof *p); if (p) keep = p; int *q = realloc(keepat, (size_t)k * sizeof *q); if (q) keepat = q; if (p && q) capkeep = k; else { free(keep); keep = 0; capkeep = 0; } }
+    for (int i = same; i < vm->ninst; i++) if (nd && inst_q.ob[i] >= 0 && nd[inst_q.ob[i]]) unlisted[nunlisted++] = i; else if (!vm->inst[i]->dead) { if (keep) keepat[n - from] = i; l[n++] = (Item){ (float)R(vm->inst[i], I_depth), 2, (int16_t)inst_rank(vm, vm->inst[i]), vm->inst[i]->iid, vm->inst[i] }; }
+    if (keep) { memcpy(keep + nkeep, l + from + nkeep, (size_t)(n - from - nkeep) * sizeof *keep); nkeep = n - from; kepthid = nunlisted; keptn = vm->ninst; keptgen = gen; keptnd = nd; inst_relist = 0; for (int i = same; i < vm->ninst; i++) { vm->inst[i]->gc.still |= Q_LISTED; inst_q.q[i] |= Q_LISTED; } }
 listed:
     for (int i = 0; i < part_count(vm); i++) { float d; if (part_shown(vm, i, &d)) l[n++] = (Item){ d, 3, 3, i, 0 }; }
     int same_ = keep_order(G,&l,n); places(vm, l, n, same_);
@@ -442,7 +443,7 @@ FN(l_depth) { NEED(2); LAY; if (l) { l->depth = IA(1); inst_relist = 1; for (int
 LSET(l_x, x) LSET(l_y, y) LSET(l_hs, hs) LSET(l_vs, vs) LGET(l_gx, x) LGET(l_gy, y) LGET(l_ghs, hs) LGET(l_gvs, vs)
 FN(l_setvis) { NEED(2); LAY; if (l) l->visible = v_true(a[1]); return V_U; } FN(l_getvis) { NEED(1); LAY; return v_bool(l && l->visible); }
 FN(l_create) { NEED(1); Gfx *G = GX; if (!G) NUM(-1); char b[32]; snprintf(b, sizeof b, "_layer_%d", G->nextid + 1); Layer *l = layer_new(G, c > 1 ? v_string(vm, a[1]).u.s->s : b, LY_ASSET, IA(0)); NUM(l->id); }
-FN(l_destroy) { NEED(1); LAY; if (l) { l->dead = 1; for (int i = 0; i < vm->ninst; i++) if ((int)R(vm->inst[i], I_layer) == l->id) vm->inst[i]->dead = 1; inst_dying = 1; } return V_U; }
+FN(l_destroy) { NEED(1); LAY; if (l) { l->dead = 1; for (int i = 0; i < vm->ninst; i++) if ((int)R(vm->inst[i], I_layer) == l->id) vm->inst[i]->dead = 1; inst_dying = 1; inst_lowest = 0; } return V_U; }
 FN(l_all) { UNUSED; Gfx *G = GX; Arr *r = arr_new(vm, 0); if (G) for (int i = 0; i < G->nlayer; i++) if (!G->layer[i].dead) { arr_grow(vm, r, r->n + 1); r->v[r->n-1] = v_real(G->layer[i].id); } return v_arr(r); }
 FN(l_atdepth) { NEED(1); Gfx *G = GX; Arr *r = arr_new(vm, 0); int d = IA(0); if (G) for (int i = 0; i < G->nlayer; i++) if (!G->layer[i].dead && G->layer[i].depth == d) { arr_grow(vm, r, r->n + 1); r->v[r->n-1] = v_real(G->layer[i].id); } if (!r->n) { arr_grow(vm, r, 1); r->v[0] = v_real(-1); } return v_arr(r); }      /* a list, [-1] when there is none */
 FN(l_addinst) { NEED(2); LAY; Obj *o = inst_find(vm, v_int(vm, a[1])); if (l && o) { o->bv[I_layer] = v_real(l->id); inst_relist = 1; o->bv[I_depth] = v_real(l->depth); WROTE(o, I_depth); } return V_U; }

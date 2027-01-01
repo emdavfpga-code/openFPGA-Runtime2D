@@ -62,10 +62,12 @@ unsigned inst_order(Vm *);                  /* brings inst_q up to date. The res
 #ifndef NEAR_RUN
 #define NEAR_RUN
 #endif
+extern uint32_t *inst_watch; extern unsigned inst_ver[32];      /* inst_watch: per object, the lists of collide.c that it is on, one bit each; inst_ver: counts up when the box of something on that list may have changed */
+int inst_kept(unsigned since);               /* this many places, from the first on, are as they were when inst_order gave this number: a list of places made then only needs its end made again */
 int inst_living_of(Vm *, int obj, Obj **out, int *ob, int loose);  /* ob: also the object of each; loose: some may be dead, for who looks at that later anyway */ int inst_living(Vm *, int obj, Obj **out);  /* collide.c: the same as inst_collect */
 extern int inst_relist;                     /* set to 1 whenever the instances that are drawn, or their depths, may not be those of the last frame */
 extern int inst_off;                         /* set to 1 whenever an instance gets dead = 2; then some may be off for good */
-extern int inst_dying;                      /* set to 1 whenever an instance gets dead = 1 */
+extern int inst_dying, inst_lowest;         /* set to 1 whenever an instance gets dead = 1, and the other to its place or below */
 #define WROTE(o, k) ((o)->gc.still && (k) <= I_WATCHED ? inst_wrote(o, k) : (void)0)
 #define ALARMED(o) ((o)->alarms ? (void)0 : inst_alarmed(o))
 #define SETV(n, v) (o->bv[I_##n] = v_real((gm_real)(v)), WROTE(o, I_##n))

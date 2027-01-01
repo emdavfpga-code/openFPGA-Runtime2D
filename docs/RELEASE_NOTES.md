@@ -1,9 +1,9 @@
-## EmDav 2D Runtime for Analogue Pocket v0.4.16
+## EmDav 2D Runtime for Analogue Pocket v0.4.17
 
-Makes Gato Roboto faster once you have the rockets. No need to prepare your game again.
+Fixes a crash and makes the underwater rooms of Gato Roboto faster. No need to prepare your game again.
 
-- **Rooms no longer slow down the longer you stay.** Rockets that hit nothing flew on for ever outside the room, with their smoke. They now go once they are well outside it.
-- **Breaking blocks costs less.** The moment they burst, and the second after it while the pieces fly.
+- **Two large underwater rooms no longer crash** when you enter them.
+- **Underwater rooms cost less.** Bubbles, and everything else that looks for water or walls around it, take much less work. On our Pocket, a room full of bubbles now runs at about two thirds of full speed and three rooms near it at 85 to 90 percent. The two largest rooms have only been tested on a PC.
 
 An experimental core that plays 2D GameMaker games from your own copy of the game. Find it under **Computer → Runtime2D20**.
 

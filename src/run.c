@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <limits.h>
 
 /* ---------- events and frames (section 10) ---------- */
 static int slow_find(Gm *g, int obj, int type, int sub, int *owner) {
@@ -28,16 +29,21 @@ NEAR_RUN int vm_event(Vm *vm, Obj *o, Obj *other, int type, int sub, int from) {
 }
 /* ---------- what each instance needs from a frame (vm_int.h: inst_q) ---------- */
 typedef struct { int *v, n, cap, seen; unsigned gen; } Lst;
-struct InstQ inst_q; int inst_off; int inst_dying, inst_relist = 1; static unsigned inst_gen = 1; static Lst *evl;     /* evl: places of the instances that have an event, per slot of evtab */
+struct InstQ inst_q; int inst_off; int inst_dying, inst_lowest, inst_relist = 1; static unsigned inst_gen = 1; static int cuts[64];     /* cuts: the first place that was not the same any more, for each of the last numbers */
+static void moved(int from) { cuts[++inst_gen & 63] = from; }
+int inst_kept(unsigned since) { unsigned d = inst_gen - since; if (d >= 64) return 0; int k = INT_MAX; while (d--) if (cuts[++since & 63] < k) k = cuts[since & 63]; return k; }
+ static Lst *evl;     /* evl: places of the instances that have an event, per slot of evtab */
 static struct { int nev, cap; unsigned epoch; gm_real fps; } wk;
-static void quiet_reset(void) { free(inst_q.q); free(inst_q.box); free(inst_q.ext); free(inst_q.ob); free(inst_q.pk); free(inst_q.bk); free(inst_q.bok); free(inst_q.see); inst_relist = 1; for (int i = 0; i < wk.nev; i++) free(evl[i].v); free(evl); evl = 0; memset(&inst_q, 0, sizeof inst_q); memset(&wk, 0, sizeof wk); inst_dying = 1; inst_gen++; }
+static void quiet_reset(void) { free(inst_q.q); free(inst_q.box); free(inst_q.ext); free(inst_q.ob); free(inst_q.pk); free(inst_q.bk); free(inst_q.bok); free(inst_q.see); inst_relist = 1; for (int i = 0; i < wk.nev; i++) free(evl[i].v); free(evl); evl = 0; memset(&inst_q, 0, sizeof inst_q); memset(&wk, 0, sizeof wk); inst_dying = 1; inst_lowest = 0; moved(0); }
 static const uint8_t TAKES[I_WATCHED + 1] = { [I_x] = Q_PREV | Q_BOX | Q_SEEN, [I_y] = Q_PREV | Q_BOX | Q_SEEN, [I_depth] = Q_LISTED, [I_visible] = Q_SEEN, [I_xprevious] = Q_PREV, [I_yprevious] = Q_PREV, [I_sprite_index] = Q_ANIM | Q_BOX | Q_EXT | Q_SEEN, [I_image_index] = Q_ANIM, [I_image_speed] = Q_ANIM,
     [I_path_index] = Q_MOVE, [I_friction] = Q_MOVE, [I_gravity] = Q_MOVE, [I_hspeed] = Q_MOVE, [I_vspeed] = Q_MOVE, [I_speed] = Q_MOVE, [I_image_xscale] = Q_BOX | Q_EXT | Q_SEEN, [I_image_yscale] = Q_BOX | Q_EXT | Q_SEEN, [I_image_angle] = Q_BOX | Q_EXT | Q_SEEN, [I_mask_index] = Q_BOX | Q_EXT };
-void inst_wrote(Obj *o, int k) { int m = TAKES[k] & o->gc.still; if (m) { if (m & Q_LISTED) inst_relist = 1; o->gc.still &= (uint8_t)~m; inst_q.q[o->pos] &= (uint8_t)~m; } }
+uint32_t *inst_watch; unsigned inst_ver[32];
+static __attribute__((noinline)) void budge(uint32_t w) { for (; w; w &= w - 1) inst_ver[__builtin_ctz(w)]++; }
+void inst_wrote(Obj *o, int k) { int m = TAKES[k] & o->gc.still; if (m) { if (m & Q_LISTED) inst_relist = 1; if (m & Q_BOX && inst_watch && o->obj >= 0 && inst_watch[o->obj]) budge(inst_watch[o->obj]); o->gc.still &= (uint8_t)~m; inst_q.q[o->pos] &= (uint8_t)~m; } }
 void inst_alarmed(Obj *o) { o->alarms = 1; if (o->pos < inst_q.n) inst_q.q[o->pos] &= (uint8_t)~Q_NOALARM; }        /* a new instance is not in yet: its place 0 only gets looked at once more */
-void inst_forget(Vm *vm) { inst_relist = 1; for (int i = 0; i < vm->ninst; i++) vm->inst[i]->gc.still = 0; for (int i = 0; i < inst_q.n; i++) inst_q.q[i] &= Q_NOALARM; }
+void inst_forget(Vm *vm) { inst_relist = 1; budge(~0u); for (int i = 0; i < vm->ninst; i++) vm->inst[i]->gc.still = 0; for (int i = 0; i < inst_q.n; i++) inst_q.q[i] &= Q_NOALARM; }
 unsigned inst_order(Vm *vm) {
-    if (wk.epoch != d8_epoch || vm->ninst < inst_q.n) { wk.epoch = d8_epoch; inst_gen++; inst_q.n = 0; inst_dying = 1; }
+    if (wk.epoch != d8_epoch || vm->ninst < inst_q.n) { wk.epoch = d8_epoch; moved(0); inst_q.n = 0; inst_dying = 1; inst_lowest = 0; }
     if (inst_q.n < vm->ninst) {
         if (vm->ninst > wk.cap) {
             int c = wk.cap ? wk.cap : 256; while (c < vm->ninst) c *= 2; uint8_t *q = realloc(inst_q.q, (size_t)c); if (q) inst_q.q = q; InstBox *b = realloc(inst_q.box, (size_t)c * sizeof *b); if (b) inst_q.box = b; InstBox *e = realloc(inst_q.ext, (size_t)c * sizeof *e); if (e) inst_q.ext = e;
@@ -58,7 +64,7 @@ static inline void quiet(Obj *o, int i, int bit) { o->gc.still |= (uint8_t)bit; 
 int code_empty(Vm *, int);
 static const Lst *having(Vm *vm, int slot) {
     unsigned gen = inst_order(vm); if (!evl) { evl = calloc((size_t)vm->nslot + 1, sizeof *evl); if (!evl) vm_err(vm, "out of memory"); wk.nev = vm->nslot; }
-    Lst *l = &evl[slot]; if (l->gen != gen) { l->gen = gen; l->n = l->seen = 0; }
+    Lst *l = &evl[slot]; if (l->gen != gen) { int k = inst_kept(l->gen); l->gen = gen; if (k < l->seen) { l->seen = k; while (l->n && l->v[l->n-1] >= k) l->n--; } }
     if (l->seen < inst_q.n) { const struct EvRef *t = vm->evtab + slot; int ns = vm->nslot; for (int i = l->seen; i < inst_q.n; i++) { int b = inst_q.ob[i]; if (b < 0 || t[(size_t)b * ns].code < 0 || code_empty(vm, t[(size_t)b * ns].code)) continue;
         if (l->n == l->cap) { int c = l->cap ? l->cap * 2 : 16; int *v = realloc(l->v, (size_t)c * sizeof *v); if (!v) vm_err(vm, "out of memory"); l->v = v; l->cap = c; } l->v[l->n++] = i; } l->seen = inst_q.n; }
     return l;
@@ -87,9 +93,13 @@ void vm_create(Vm *vm, Obj *o, int pcode, int ccode) {
 }
 static void sweep(Vm *vm) {
     inst_order(vm); if (inst_dying) {
-        int n = vm->ninst, k = 0; inst_dying = 0; while (k < n && vm->inst[k]->dead != 1) k++;
+        int n = vm->ninst, k = inst_lowest; inst_dying = 0; inst_lowest = INT_MAX;
+#ifdef LISTCHECK
+        for (int i = 0; i < k && i < n; i++) if (vm->inst[i]->dead == 1) { fprintf(stderr, "LISTCHECK lowest\n"); abort(); }
+#endif
+        while (k < n && vm->inst[k]->dead != 1) k++;
         if (k < n) {
-            inst_gen++; memset(inst_q.bok, 0, (size_t)n / 16 + 1); for (int i = k; i < n; i++) { Obj *o = vm->inst[i]; if (o->dead == 1) { vm->byid[o->iid - ID0] = 0; o->gc.still = 0; if (o->body) phys_drop(vm, o); } else { vm->inst[k] = o; o->pos = k; inst_q.q[k] = inst_q.q[i]; inst_q.box[k] = inst_q.box[i]; inst_q.ext[k] = inst_q.ext[i]; inst_q.see[k] = inst_q.see[i]; inst_q.ob[k] = inst_q.ob[i]; inst_q.pk[k][0] = inst_q.pk[i][0]; inst_q.pk[k][1] = inst_q.pk[i][1]; k++; } }
+            moved(k); memset(inst_q.bok + k / 16, 0, (size_t)(n / 16 - k / 16) + 1); for (int i = k; i < n; i++) { Obj *o = vm->inst[i]; if (o->dead == 1) { vm->byid[o->iid - ID0] = 0; o->gc.still = 0; if (o->body) phys_drop(vm, o); } else { vm->inst[k] = o; o->pos = k; inst_q.q[k] = inst_q.q[i]; inst_q.box[k] = inst_q.box[i]; inst_q.ext[k] = inst_q.ext[i]; inst_q.see[k] = inst_q.see[i]; inst_q.ob[k] = inst_q.ob[i]; inst_q.pk[k][0] = inst_q.pk[i][0]; inst_q.pk[k][1] = inst_q.pk[i][1]; k++; } }
             vm->ninst = inst_q.n = k;
         }
     }
@@ -97,7 +107,7 @@ static void sweep(Vm *vm) {
 }
 static void enter_room(Vm *vm, int r, int first) {
     Gm *g = vm->g; if (r < 0 || r >= g->nroom) vm_err(vm, "room %d does not exist", r);
-    if (!first) { all(vm, 7, 5); sweep(vm); part_room(vm, 0); if (v_true(vm->gv[G_room_persistent]) && r != vm->room) rooms_leave(vm); for (int i = 0; i < vm->ninst; i++) { Obj *o = vm->inst[i]; if (R(o, I_persistent) <= (gm_real)0.5) { if (!o->dead) vm_event(vm, o, o, 12, 0, o->obj); o->dead = 1; inst_dying = 1; } } sweep(vm); }
+    if (!first) { all(vm, 7, 5); sweep(vm); part_room(vm, 0); if (v_true(vm->gv[G_room_persistent]) && r != vm->room) rooms_leave(vm); for (int i = 0; i < vm->ninst; i++) { Obj *o = vm->inst[i]; if (R(o, I_persistent) <= (gm_real)0.5) { if (!o->dead) vm_event(vm, o, o, 12, 0, o->obj); o->dead = 1; inst_dying = 1; inst_lowest = 0; } } sweep(vm); }
     Room *R0 = &g->room[r]; vm->room = r; vm->room_next = -1; vm->gv[G_room] = v_real(r); vm->gv[G_room_width] = v_real(R0->w); vm->gv[G_room_height] = v_real(R0->h);
     vm->gv[G_room_speed] = v_real(g->fps > 0 ? g->fps : R0->speed); vm->gv[G_room_persistent] = v_bool(R0->persistent);
     if (vm->phys) phys_room(vm, r);

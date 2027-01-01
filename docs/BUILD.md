@@ -39,6 +39,6 @@ Packages follow the rules of the [openFPGA Library](https://github.com/openfpga-
 
 1. Raise `VERSION` and `DATE` in `pocket/package.py` and `VERSION_TEXT` in `pocket/gmrt/main.c`.
 2. Try it: run the workflow "Pocket package" by hand. It builds the core and checks the ZIP without releasing anything.
-3. Push a tag with the same version, such as `v0.4.16`, after rewriting `docs/RELEASE_NOTES.md`. The workflow then makes a GitHub release with those notes and one ZIP, `EmDav.Runtime2D20_VERSION_DATE.zip`. Never replace a released ZIP: make a new version.
+3. Push a tag with the same version, such as `v0.4.17`, after rewriting `docs/RELEASE_NOTES.md`. The workflow then makes a GitHub release with those notes and one ZIP, `EmDav.Runtime2D20_VERSION_DATE.zip`. Never replace a released ZIP: make a new version.
 
 `sh tools/library/check.sh FILE.zip` and `sh tools/library/validate.sh FILE.zip` do the same checks on a PC (the second one needs Node.js). The platform is `runtime2d20`, category Computer. `pocket/art/make_art.py` draws the icon and the platform picture. MRA files are for arcade ROMs, so this core has none. Claude helped to write this core, which `updaters.json` says as well.

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <stdio.h>
 #ifdef GM_REAL32
 #define MF(x) x##f
 #else
@@ -26,7 +27,8 @@ typedef struct {
     int ox, oy, x0, y0, x1, y1, mx, my, stride, dx, dy; const uint8_t *bits;       /* x0..y1: usable sprite pixels */
 } Shape;
 typedef struct { Obj **v; int n, cap; } Vec;
-typedef struct { int *v, n, cap, seen; unsigned gen; } Lst;    /* places in vm->inst */
+typedef struct { int *v, n, cap, seen, slot; unsigned gen; } Lst;    /* places in vm->inst. slot: 1 + its bit in inst_watch */
+typedef struct { int k, x, y, n; unsigned ver; int p[16]; } Cell;
 typedef struct { int l, t, r, b; Obj *o; } Cand;
 typedef struct {
     int nobj, exact, hasev, changes, *dfirst, *desc, *efirst, *evt; uint8_t *part;       /* desc[dfirst[k]..dfirst[k+1]) = object k and its descendants; evt: collision targets of k, own and inherited; part: 1 has such events, 2 is a target */
@@ -71,15 +73,17 @@ void col_gc(Vm *vm) { (void)vm; }
 static void ipush(Vm *vm, Lst *l, int i) { if (l->n == l->cap) { int k = l->cap ? l->cap * 2 : 8; l->v = mem(vm, l->v, k * sizeof *l->v); l->cap = k; } l->v[l->n++] = i; }
 static Col *index_(Vm *vm) {
     Col *c = C(vm); unsigned g = inst_order(vm); if (c->gen == g && c->seen == inst_q.n) return c;
-    if (c->gen != g) { for (int i = 0; i < c->nobj; i++) c->of[i].n = 0; c->seen = 0; c->gen = g; }
+    if (c->gen != g) { int k = inst_kept(c->gen); c->gen = g; if (k < c->seen) { c->seen = k; for (int i = 0; i < c->nobj; i++) { Lst *l = &c->of[i]; while (l->n && l->v[l->n-1] >= k) l->n--; } } }
     for (; c->seen < inst_q.n; c->seen++) ipush(vm, &c->of[inst_q.ob[c->seen]], c->seen);
     return c;
 }
-static const Lst *family(Vm *vm, Col *c, int n) {
-    unsigned g = inst_order(vm); Lst *l = &c->fam[n]; if (l->gen == g && l->seen == inst_q.n) return l; if (l->gen != g) { l->gen = g; l->n = l->seen = 0; }
+static Lst *family(Vm *vm, Col *c, int n) {
+    unsigned g = inst_order(vm); Lst *l = &c->fam[n]; if (l->gen == g && l->seen == inst_q.n) return l; if (l->gen != g) { int k = inst_kept(l->gen); l->gen = g; if (k < l->seen) { l->seen = k; if (l->n && l->v[l->n-1] >= k) { if (l->slot) inst_ver[l->slot-1]++; while (l->n && l->v[l->n-1] >= k) l->n--; } } if (l->seen == inst_q.n) return l; }
+    int had = l->n;
     for (int d = c->dfirst[n]; d < c->dfirst[n+1]; d++) c->in[c->desc[d]] = 1;
     for (; l->seen < inst_q.n; l->seen++) if (c->in[inst_q.ob[l->seen]]) ipush(vm, l, l->seen);
     for (int d = c->dfirst[n]; d < c->dfirst[n+1]; d++) c->in[c->desc[d]] = 0;
+    if (l->n != had && l->slot) inst_ver[l->slot-1]++;
     return l;
 }
 int inst_living_of(Vm *vm, int n, Obj **out, int *ob, int loose) {
@@ -202,10 +206,10 @@ void inst_bbox(Vm *vm, Obj *o, double b[4]) {
 }
 
 /* ---------- queries ---------- */
-typedef struct { Vm *vm; Shape me; Obj *skip, *hit; int prec, solid, exact, list, map, nmap, late, maps[8]; gm_real x, y; } Q;      /* late: only the box of me is known, the rest of the shape of skip at x, y follows when something is near; map: the tile map that was hit; maps: the same for lists */
+typedef struct { Vm *vm; Shape me; Obj *skip, *hit; int prec, solid, exact, list, map, nmap, late, maps[8]; gm_real x, y; Cell *cell; } Q;      /* late: only the box of me is known, the rest of the shape of skip at x, y follows when something is near; map: the tile map that was hit; maps: the same for lists */
 static void complete(Q *q) { if (q->late) { q->late = 0; shape_of(q->vm, q->skip, q->x, q->y, 1, &q->me, 0); } }
 static int test(void *u, Obj *o) {
-    Q *q = u; Vm *vm = q->vm; if (o == q->skip || (q->solid && R(o, I_solid) <= HALF)) return 0;
+    Q *q = u; Vm *vm = q->vm; if (__builtin_expect(q->cell != 0, 0)) { if (q->cell->n == 16) { q->cell->n = -1; return 1; } q->cell->p[q->cell->n++] = o->pos; return 0; } if (o == q->skip || (q->solid && R(o, I_solid) <= HALF)) return 0;
     complete(q); Shape h; if (!shape_of(vm, o, R(o, I_x), R(o, I_y), q->prec, &h, &q->me) || !overlap(&q->me, &h, q->exact)) return 0;
     if (q->list) { vpush(vm, &C(vm)->hits, o); return 0; } q->hit = o; return 1;
 }
@@ -231,6 +235,26 @@ static int nearby(Vm *vm, void *u, const int *v, int n) {
         const InstBox *b = &x[p]; if (b->l > R_ || b->r < L || b->t > B || b->b < T) continue; Obj *o = vm->inst[p]; if (!o->dead && test(q, o)) return 1;
     }
     return 0;
+}
+/* The same for everything on list l (object k and its descendants), by way of a map of what is near each spot of 16 by 16. It is made as
+ * spots are asked for, and a spot counts until something on the list moves, comes or goes. Lists of things that move all the time go without */
+static int around(Vm *vm, Q *q, int k, Lst *l) {
+    static struct { unsigned uses, fills; } how[32]; static int nslot; static Vm *of; static Cell *map; Col *c = C(vm);
+    if (l->n < 24 || inst_off) return nearby(vm, q, l->v, l->n);
+    if (of != vm || !inst_watch) { of = vm; free(inst_watch); inst_watch = calloc((size_t)c->nobj + 1, sizeof *inst_watch); free(map); map = malloc(1024 * sizeof *map); if (!inst_watch || !map) vm_err(vm, "out of memory"); for (int i = 0; i < 1024; i++) map[i].k = -1; for (int i = 0; i < c->nobj; i++) c->fam[i].slot = 0; nslot = 0; memset(how, 0, sizeof how); }
+    if (!l->slot) { if (nslot == 32) return nearby(vm, q, l->v, l->n); l->slot = ++nslot; for (int d = c->dfirst[k]; d < c->dfirst[k+1]; d++) inst_watch[c->desc[d]] |= 1u << (nslot - 1); }
+    int s = l->slot - 1; if (++how[s].uses >= 1024) { how[s].uses /= 2; how[s].fills /= 2; } if (how[s].fills > 32 && how[s].fills * 2 > how[s].uses) return nearby(vm, q, l->v, l->n);
+    int x = ifloor(q->me.l) >> 4, y = ifloor(q->me.t) >> 4; if (x < -100000 || x > 100000 || y < -100000 || y > 100000) return nearby(vm, q, l->v, l->n);
+    gm_real w = q->me.r - x * 16, h = q->me.b - y * 16; if (w < h) w = h; int big = w > 24; if (!(w <= 56)) return nearby(vm, q, l->v, l->n);
+    int key = k * 2 + big; Cell *e = &map[(((unsigned)x * 0x9E3779B1u + (unsigned)y) * 0x85EBCA77u + (unsigned)key) * 0xC2B2AE3Du >> 22];
+    if (e->k != key || e->x != x || e->y != y || e->ver != inst_ver[s]) {
+        how[s].fills++; Q f; f.vm = vm; f.cell = e; f.me.l = x * 16; f.me.t = y * 16; f.me.r = x * 16 + (big ? 56 : 24); f.me.b = y * 16 + (big ? 56 : 24);
+        e->k = key; e->x = x; e->y = y; e->n = 0; e->ver = inst_ver[s]; nearby(vm, &f, l->v, l->n);
+    }
+#ifdef LISTCHECK
+    if (e->n >= 0 && (e->n ? nearby(vm, q, e->p, e->n) : 0) != nearby(vm, q, l->v, l->n)) { fprintf(stderr, "LISTCHECK around\n"); abort(); }
+#endif
+    return e->n < 0 ? nearby(vm, q, l->v, l->n) : e->n ? nearby(vm, q, e->p, e->n) : 0;
 }
 /* ---------- tile maps: every cell that is not empty is solid over its whole area ---------- */
 static int cells(gm_real from, gm_real to, gm_real size, int n, int *a, int *b) { *a = ifloor(from / size); *b = ifloor(to / size); if (*a < 0) *a = 0; if (*b >= n) *b = n - 1; return *a <= *b; }    /* cells from..to that exist */
@@ -259,7 +283,7 @@ static int tilemap(Vm *vm, int id, Each f, void *u) {
     return 0;
 }
 static Obj *me_(Vm *vm) { return vm->cur_self && vm->cur_self->is_inst ? vm->cur_self : 0; }
-static void blank(Vm *vm, Q *q) { q->vm = vm; q->skip = q->hit = 0; q->prec = 1; q->solid = q->exact = q->list = q->map = q->nmap = q->late = 0; }        /* the shape comes later */
+static void blank(Vm *vm, Q *q) { q->vm = vm; q->skip = q->hit = 0; q->prec = 1; q->solid = q->exact = q->list = q->map = q->nmap = q->late = 0; q->cell = 0; }        /* the shape comes later */
 static int self_at(Vm *vm, Q *q, Obj *o, gm_real x, gm_real y, int solid) { blank(vm, q); q->solid = solid; q->exact = C(vm)->exact; q->skip = o;
     if (o && (o->gc.still & Q_EXT || at_home(vm, o))) { const InstBox *e = extent(vm, o); if (e->l == INFINITY) return 0; Shape *h = &q->me; h->l = x + e->l; h->t = y + e->t; h->r = x + e->r; h->b = y + e->b; q->x = x; q->y = y; q->late = 1; return 1; }
     return o && shape_of(vm, o, x, y, 1, &q->me, 0); }
@@ -272,7 +296,7 @@ static void ell_at(Vm *vm, Q *q, gm_real x1, gm_real y1, gm_real x2, gm_real y2)
 static void line_at(Vm *vm, Q *q, gm_real x1, gm_real y1, gm_real x2, gm_real y2) { box_at(vm, q, x1, y1, x2, y2); Shape *h = &q->me; h->kind = LINE; h->x = x1; h->y = y1; h->xs = x2; h->ys = y2; }
 static Val id_of(Obj *o) { RET(o ? o->iid : -4); }
 static int run(Vm *vm, Q *q, Val v) {
-    int k = v.t == V_I32 ? v.u.i : v.t == V_REAL && v.u.r >= 0 && v.u.r < ID0 ? (int)v.u.r : -1; Col *c = vm->col; if (c && c->changes && k >= 0 && k < c->nobj) { const Lst *l = family(vm, c, k); return nearby(vm, q, l->v, l->n); }
+    int k = v.t == V_I32 ? v.u.i : v.t == V_REAL && v.u.r >= 0 && v.u.r < ID0 ? (int)v.u.r : -1; Col *c = vm->col; if (c && c->changes && k >= 0 && k < c->nobj) { return around(vm, q, k, family(vm, c, k)); }
     return each(vm, v, test, q);
 }
 static Val what_hit(Q *q) { if (q->map) RET(q->map); return id_of(q->hit); }
@@ -284,13 +308,10 @@ static Val lister(Vm *vm, Q *q, Val v, Val list, int ordered, gm_real x, gm_real
     RET(n + q->nmap);
 }
 #define ALLV v_i32(-3)
-/* What an instance touched last, such as the water it is in, it most likely still touches, and which one it is does not matter here: looked at before all others */
-static struct { int me, k, p, ob; } touched[256];
+/* as run(), where which one it is does not matter */
 static int meets(Vm *vm, Q *q, Val v) {
-    Obj *me = q->skip; int k = v.t == V_I32 ? v.u.i : v.t == V_REAL && v.u.r >= 0 && v.u.r < ID0 ? (int)v.u.r : -1; if (k < 0 || k >= vm->g->nobj || !me) return run(vm, q, v);
-    inst_order(vm); unsigned h = ((unsigned)me->pos * 5 ^ (unsigned)k * 37) & 255; int p = touched[h].p;
-    if (touched[h].me == me->iid && touched[h].k == k && p < inst_q.n && inst_q.ob[p] == touched[h].ob && nearby(vm, q, &p, 1)) return 1;
-    if (!run(vm, q, v)) return 0; Obj *o = q->hit; if (o && o->pos < inst_q.n && vm->inst[o->pos] == o) { touched[h].me = me->iid; touched[h].k = k; touched[h].p = o->pos; touched[h].ob = inst_q.ob[o->pos]; } return 1;
+    int k = v.t == V_I32 ? v.u.i : v.t == V_REAL && v.u.r >= 0 && v.u.r < ID0 ? (int)v.u.r : -1; if (k < 0 || k >= vm->g->nobj) return run(vm, q, v);
+    return around(vm, q, k, family(vm, C(vm), k));
 }
 FN(place_meeting) { NEED(3); Q q; return v_bool(self_at(vm, &q, me_(vm), N(0), N(1), 0) && meets(vm, &q, a[2])); }
 FN(instance_place) { NEED(3); Q q; if (self_at(vm, &q, me_(vm), N(0), N(1), 0)) run(vm, &q, a[2]); return what_hit(&q); }

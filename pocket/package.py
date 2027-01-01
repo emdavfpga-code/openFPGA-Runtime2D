@@ -26,8 +26,9 @@ import zipfile
 from pathlib import Path
 
 AUTHOR = "EmDav"
-VERSION = "0.4.16"
-DATE = "2026-12-30"      # date_release: change it together with VERSION
+VERSION = "0.4.17"
+DATE = "2027-01-01"      # date_release: change it together with VERSION
+YEAR = "2026"             # of the platform, as the openFPGA Library has it: it stays
 URL = "https://github.com/emdavfpga-code/openFPGA-Runtime2D"
 APPS = {"speed": ("GMSpeed", "gmspeed", "Script speed test"),
         "runtime": ("Runtime2D", "gmrt", "GameMaker-compatible runtime")}
@@ -106,7 +107,7 @@ def build(dist, elf, variant):
     tokens = {
         "APP": APP, "NAME": core_name, "SHORT": core_name, "AUTHOR": AUTHOR,
         "PLATFORM": platform, "VERSION": VERSION, "BITSTREAM": variant,
-        "DATE": DATE, "YEAR": DATE[:4],
+        "DATE": DATE, "YEAR": YEAR,
     }
 
     def template(name):

@@ -538,7 +538,7 @@ Method *vm_method(Vm *vm, int fi) {
 static __attribute__((noinline)) Env *with_start(Vm *vm, Fr *f, Val v) {
     int32_t s; int64_t n = v.t == V_OBJ ? 0 : v.t == V_UNDEF ? -4 : small(&v, &s) ? s : v_int(vm, v); int all = v.t != V_OBJ && (n == -3 || (n >= 0 && n < ID0));
     if (all) fresh(vm);
-    int max = !all ? 1 : n == -3 ? vm->ninst : n < side.nol ? side.ol[n].n : 0;
+    int max = !all ? 1 : n == -3 ? vm->ninst : inst_living_of(vm, (int)n, 0, 0, 1);     /* the same call as below: it also lists the dead that are not swept yet */
     int noted = all && n >= 0 && max > 8; Env *e = malloc(sizeof(Env) + (max + 1) * (sizeof(Obj *) + (noted ? sizeof(int) : 0))); if (!e) vm_err(vm, "out of memory");
     e->self = f->self; e->other = f->other; e->n = e->i = 0; e->ob = 0; Obj *o = 0;
     if (v.t == V_OBJ) o = v.u.o;
@@ -624,7 +624,7 @@ static inline __attribute__((always_inline)) void copy16(Val *d, const Val *s) {
  * slow() runs from there until it reaches an instruction where a slot starts and the stack has the height that the slot expects.
  * So errors, try blocks and rare values have one implementation. Stack heights are worked out here, which is why fast() does not check them. */
 typedef struct Slot { uint16_t h, a; union { uint32_t u; int32_t i; float r; struct { int16_t to, n; } j; } b; } Slot;    /* h: place of the handler; j: jump distance in slots, instructions to count */
-typedef struct Dc { Slot *in; uint16_t *map, *pc, *ord, *dep; int n, deep, first; Code *c; const char *name; } Dc;     /* map: instruction word -> slot. For each slot: its first instruction (in words), how many come before it, stack height */
+typedef struct Dc { Slot *in; uint16_t *map, *pc, *ord, *dep; int n, deep, first, easy; Code *c; const char *name; } Dc;     /* easy: see known_script(). map: instruction word -> slot. For each slot: its first instruction (in words), how many come before it, stack height */
 #define OPS(X) X(BAIL) X(K) X(KD) X(S) X(A) X(V) X(B) X(L) X(G) X(GB) X(C) X(XPUSH) X(ARR) X(ADD) X(SUB) X(MUL) X(DIV) X(ARI) X(NEG) X(NOTB) X(CONVV) X(CONVI) X(CONVR) X(CONVB) X(DUP) X(CMP) X(CMPBR) X(KCMPBR) X(DKCMPBR) X(BRT) X(JMP) \
     X(POPV) X(POPB) X(POPL) X(POPG) X(XPOP) X(ARRSET) X(ARRSET2) X(POPZ) X(REV) X(CALLB) X(CALLBZ) X(CALLS) X(CALLSZ) X(EVP) X(WEND) X(RET) X(RETL) X(EXIT) X(END) PAIRS(X)
 #define PAIRS(X) X(EVPW) X(AASUB) X(AACMP) X(AA) X(BB) X(AADD) X(KCALLBT) X(CALLBT)
@@ -709,6 +709,16 @@ static int putconst(Mk *m, Val v, uint32_t pc, int ord) {
     slot(m, O_K, v.t | v.sz << 8, (uint32_t)v.u.i, pc, ord); pushed(m); return 1;
 }
 static int scope_of(uint32_t w) { int o = w >> 24; return o == 0xC0 ? (int16_t)w : o == 0xC1 ? -7 : o == 0xC2 ? -5 : -6; }
+/* Two small scripts that some games run for every moving thing in every step, told by their instructions and worked out by easy() in one go.
+ * 1: wrap(value, low, high): r = ((value - low) mod (high - low) + (high - low)) mod (high - low) + low; return r
+ * 2: a = a + image_speed; a = (1)(a, 0, image_number), a being a variable of the instance */
+static int known_script(const Slot *x, int n) {
+    static const uint8_t W[] = { O_AASUB, O_A, O_SUB, O_AASUB, O_A, O_SUB, O_ARI, O_AASUB, O_A, O_SUB, O_ADD, O_AASUB, O_A, O_SUB, O_ARI, O_AADD, O_ADD, O_RETL }, A[] = { O_V, O_B, O_ADD, O_POPV, O_V, O_K, O_C, O_CALLS, O_POPV };
+    static const int8_t arg[] = { 0, 1, -1, 2, 1, -1, -1, 2, 1, -1, -1, 2, 1, -1, -1, 1 }; int i;
+    if (n == (int)sizeof W + 1) { for (i = 0; i < (int)sizeof W; i++) if (x[i].h != W[i] || (i < (int)sizeof arg && arg[i] >= 0 && x[i].a != arg[i]) || (W[i] == O_ARI && (x[i].a & 255) != 11)) return 0; return 1; }
+    if (n < (int)sizeof A + 1 || x[sizeof A].h != O_END) return 0; for (i = 0; i < (int)sizeof A; i++) if (x[i].h != A[i]) return 0;
+    return x[1].a == I_image_speed && x[6].a == I_image_number && (x[5].a & 255) == V_I32 && !x[5].b.i && x[7].a == (3 | 1 << 8) && x[3].b.i == x[0].b.i && x[4].b.i == x[0].b.i && x[8].b.i == x[0].b.i ? 2 : 0;
+}
 static Dc *decode(Vm *vm, Code *c) {
     Gm *g = vm->g; uint32_t words = c->len >> 2; if (!words || words > 60000 || c->start >= c->len || c->start & 3) return 0;
     Mk M = { .vm = vm, .B = gm_at(g, c->base), .len = words * 4 }, *m = &M; const uint8_t *B = M.B; uint32_t len = M.len; Dc *D = 0; int nseen = 0, deep = 0; struct { uint32_t pc; int dep; } *todo = 0; int ntodo = 0;
@@ -731,7 +741,7 @@ static Dc *decode(Vm *vm, Code *c) {
     int cap = nseen * 2 + 4; if (cap > 64000 || nseen > 32000) goto out;
     size_t need = sizeof(Dc) + cap * (sizeof(Slot) + 6) + words * 2; if (dcs.bytes + need > DC_MAX) goto out;
     D = malloc(sizeof(Dc) + cap * (sizeof(Slot) + 6) + words * 2); if (!D) goto out;
-    D->in = M.in = (Slot *)(D + 1); D->pc = M.pc = (uint16_t *)(D->in + cap); D->ord = M.ord = D->pc + cap; D->dep = M.dep = D->ord + cap; D->map = D->dep + cap; D->deep = deep; D->c = c; D->name = c->name;
+    D->in = M.in = (Slot *)(D + 1); D->pc = M.pc = (uint16_t *)(D->in + cap); D->ord = M.ord = D->pc + cap; D->dep = M.dep = D->ord + cap; D->map = D->dep + cap; D->deep = deep; D->easy = 0; D->c = c; D->name = c->name;
     int ord = 0; uint32_t next = c->start; int falls = 0; memset(D->map, 255, words * 2);
     for (uint32_t pc = 0; pc < len; ) {
         Seen *x = &s[pc >> 2]; if (x->dep < 0) { if (falls && pc == next) goto bad; pc += 4; continue; }
@@ -885,6 +895,7 @@ static Dc *decode(Vm *vm, Code *c) {
         x->h = (uint16_t)(p == O_EVP && q == O_WEND && x[1].b.j.to == -1 ? O_EVPW : p == O_A && q == O_A ? (r == O_SUB ? O_AASUB : r == O_CMPBR ? O_AACMP : O_AA) : p == O_A && q == O_ADD ? O_AADD : p == O_B && q == O_B ? O_BB
             : p == O_CALLB && q == O_BRT ? O_CALLBT : p == O_K && q == O_CALLB && r == O_BRT ? O_KCALLBT : p);
     }
+    D->easy = known_script(m->in, m->n);
     for (int i = 0; i < m->n; i++) { Slot *x = &m->in[i]; int op = x->h, two = op == O_KCMPBR || op == O_DKCMPBR || op == O_KD; x->h = dcs.h[op]; if (two) i++; }
     dcs.bytes += need; goto out;
 bad: free(D); D = 0;
@@ -946,6 +957,19 @@ static D6_HOT void enter(Vm *vm, int ci, Method *fn, Obj *self, Obj *other, int 
 #define PUT1(m) { if (sp[-1].t == V_ARR) goto bail; VarMap *w_ = (m); FIND(w_, { q_ = place_new(vm, fp, w_, ip->b.i); if (q_ < 65536) ip->a = (uint16_t)q_; p = &w_->v[q_]; }) sp--; put(p, sp); }
 #define ORDER(m, x, y) { gm_real d_ = (x) - (y), e_ = vm->eps; m = d_ < -e_ ? 1 : d_ > e_ ? 4 : d_ == d_ || (x) == (y) ? 2 : 8; }
 #define ORDER2(m, a, b) { if ((a)->t != V_REAL && (b)->t != V_REAL) m = (a)->u.i < (b)->u.i ? 1 : (a)->u.i > (b)->u.i ? 4 : 2; else { gm_real x_ = NUM(a), y_ = NUM(b); ORDER(m, x_, y_) } }
+/* the usual case of the scripts that known_script() knows, with the same steps in the same order; 0 = something is not as usual, nothing was done */
+static int wrapped(const Val *v, const Val *lo, const Val *hi, gm_real *r) {
+    if (v->t != V_REAL || (lo->t != V_REAL && (lo->t != V_I32 || lo->u.i < -8000000 || lo->u.i > 8000000)) || (hi->t != V_REAL && (hi->t != V_I32 || hi->u.i < -8000000 || hi->u.i > 8000000))) return 0;
+    gm_real l = NUM(lo), x = v->u.r - l, y = NUM(hi) - l; if (!(x >= 0 && y > 0 && x < y + y)) return 0;
+    if (x >= y) x = x - y; x = x + y; if (!(x >= y && x < y + y)) return 0; x = x - y; *r = x + l; return 1;
+}
+static __attribute__((noinline)) int easy(Vm *vm, Obj *self, const Dc *d, const Val *a, int n, Val *out) {
+    gm_real r; if (d->easy == 1) { if (n != 3 || !wrapped(a, a + 1, a + 2, &r)) return 0; *out = v_real(r); out->sz = 16; return 1; }
+    const Slot *x = d->in; if (!self->is_inst) return 0; const Method *m = vm->fobj[x[7].b.u]; const Dc *w; if (!m || m->bound || m->code >= dcs.n || !(w = dcs.of[m->code]) || w->easy != 1) return 0;
+    int k = place(&self->m, x[0].b.i); const Val *s = &self->bv[I_sprite_index], *v = &self->bv[I_image_speed]; if (k < 0 || s->t != V_REAL || v->t != V_REAL) return 0; Val *p = &self->m.v[k]; if (p->t != V_REAL && (p->t != V_I32 || p->u.i < -8000000 || p->u.i > 8000000)) return 0;
+    int i = (int)s->u.r; Val z = v_i32(0), h = v_real(i >= 0 && i < vm->g->nspr ? vm->g->spr[i].nframes : 0), t = v_real(NUM(p) + v->u.r); if (!wrapped(&t, &z, &h, &r)) return 0;
+    t.u.r = r; put(p, &t); vm->ncall++; vm->nop += (uint32_t)w->in[w->n - 1].b.i; *out = fnone(); return 1;
+}
 /* begin a script or an event in a frame from dcs.fr. a: arguments and result. Frames there are always clean: no with loops, no locals, zero ne, lvl, skip, pend and done */
 #define FITS(d, a) (vm->depth < VM_DEPTH && (a) + 16 + LKEYS + LSLOTS + (d)->deep < fp->hi)
 #define BEGIN(d_, fn_, a_, n_, back_, pushes_) { Fr *q = &dcs.fr[++vm->depth]; vm->ncall++; fp->ops = (uint32_t)ops; \
@@ -1046,7 +1070,7 @@ L_CALLBZ: { BUILTIN sp = a; GO(1) }
 L_CALLS: L_CALLSZ: {                                        /* most scripts run right here, in a frame from dcs.fr */
     int n = ip->a & 255; Val *a = sp - n; Method *m = vm->fobj[ip->b.u]; Dc *d; vm->sp = (int)(sp - vm->st);
     if (__builtin_expect(!m, 0)) m = vm_method(vm, ip->b.i);
-    if (LIKELY(m->code < dcs.n && (d = dcs.of[m->code]) != 0 && !m->bound && n <= 16 && FITS(d, a))) BEGIN(d, m, a, n, ip + 1, ip->a >> 8)
+    if (LIKELY(m->code < dcs.n && (d = dcs.of[m->code]) != 0 && !m->bound && n <= 16 && FITS(d, a))) { Val r; if (d->easy && easy(vm, self, d, a, n, &r)) { vm->ncall++; ops += d->in[d->n - 1].b.i; copy16(a, &r); sp = a + (ip->a >> 8); GO(1) } BEGIN(d, m, a, n, ip + 1, ip->a >> 8) }
     if (__builtin_expect(m->bound, 0)) { Val r = vm_call(vm, m, self, fp->other, n, a); copy16(a, &r); } else enter(vm, m->code, m, self, fp->other, n, a, a);
     sp = a + (ip->a >> 8); GO(1) }
 L_EVP: { int k = ip->b.i, from = self->obj; fp->nb++; if (k >= 0 && from >= 0 && vm->evtab[(size_t)from * vm->nslot + k].code >= 0) { const struct EvRef *x = &vm->evtab[(size_t)from * vm->nslot + k]; Dc *d; Fr *q; vm->cur_self = self; vm->cur_other = fp->other; vm->sp = (int)(sp - vm->st); if (x->code < dcs.n && (d = dcs.of[x->code]) != 0 && FITS(d, sp)) BEGIN_EVENT(x, ip + 1) vm_event(vm, self, fp->other, ip->a & 15, ip->a >> 4, from); } GO(1) }

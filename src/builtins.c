@@ -79,7 +79,7 @@ static Val mk(Vm *vm, double x, double y, int depth, Val ob, Val nv) { Obj *o = 
 FN(b_icdepth) { NEED(4); return mk(vm, N(0), N(1), (int)N(2), a[3], c > 4 ? a[4] : V_U); }
 FN(b_icreate) { NEED(3); int k = (int)v_int(vm, a[2]); return mk(vm, N(0), N(1), k >= 0 && k < vm->g->nobj ? vm->g->obj[k].depth : 0, a[2], V_U); }
 FN(b_iclayer) { NEED(4); int l = layer_lookup(vm, a[2]); if (l < 0 && a[2].t == V_STR && vm->gfx) vm_err(vm, "there is no layer called %.60s", a[2].u.s->s); vm->newlayer = l; return mk(vm, N(0), N(1), layer_depth_of(vm, l), a[3], c > 4 ? a[4] : V_U); }
-void inst_destroy(Vm *vm, Obj *o, int ev) { if (o->dead || o->leaving) return; o->leaving = 1; /* its destroy event may destroy it, or everything, again */ if (ev) vm_event(vm, o, vm->cur_self, 1, 0, o->obj); vm_event(vm, o, vm->cur_self, 12, 0, o->obj); o->dead = 1; inst_dying = 1; }
+void inst_destroy(Vm *vm, Obj *o, int ev) { if (o->dead || o->leaving) return; o->leaving = 1; /* its destroy event may destroy it, or everything, again */ if (ev) vm_event(vm, o, vm->cur_self, 1, 0, o->obj); vm_event(vm, o, vm->cur_self, 12, 0, o->obj); o->dead = 1; inst_dying = 1; { int p = o->pos < inst_q.n && vm->inst[o->pos] == o ? o->pos : inst_q.n; /* not in yet: it comes after those that are */ if (p < inst_lowest) inst_lowest = p; } }
 FN(b_idestroy) {
     int64_t n = c ? oid(vm, a[0]) : vm->cur_self ? vm->cur_self->iid : -4; int ev = c > 1 ? v_true(a[1]) : 1;
     if (n >= ID0) { Obj *o = n - ID0 < vm->nbyid ? vm->byid[n - ID0] : 0; if (o && !o->dead) inst_destroy(vm, o, ev); return V_U; }
